@@ -1,0 +1,30 @@
+# ── Environment ───────────────────────────────────────────────────────────────
+.env
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+
+# ── Data (back these up separately) ──────────────────────────────────────────
+data/history.db
+data/vector_store/
+
+# ── Audio temp files ──────────────────────────────────────────────────────────
+*.wav
+*.mp3
+
+# ── Editor / OS ───────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.DS_Store
+Thumbs.db

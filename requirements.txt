@@ -1,0 +1,35 @@
+# ── Core framework ────────────────────────────────────────────────────────────
+nicegui>=2.0.0
+python-dotenv>=1.0.0
+
+# ── LLM + Agent ───────────────────────────────────────────────────────────────
+langchain>=0.3.0
+langchain-core>=0.3.0
+langchain-google-genai>=2.0.0
+langgraph>=0.2.0
+langgraph-checkpoint-sqlite>=2.0.0
+
+# ── Tools ─────────────────────────────────────────────────────────────────────
+tavily-python>=0.5.0
+langchain-community>=0.3.0
+
+# ── Memory / Vector store ─────────────────────────────────────────────────────
+langchain-chroma>=0.1.0
+chromadb>=0.5.0
+
+# ── Voice — Wake word (free, no API key) ────────────────────────────────────
+openwakeword>=0.6.0        # wake word detection; models auto-download
+sounddevice>=0.4.6         # cross-platform audio capture (replaces pyaudio)
+faster-whisper>=1.0.0      # local STT transcription
+numpy>=1.26.0
+
+# ── Voice — TTS ───────────────────────────────────────────────────────────────
+gTTS>=2.5.0
+pyttsx3>=2.90
+# pygame>=2.5.0          # Optional: Removed to prevent build issues on newer Python versions
+
+# ── System control ────────────────────────────────────────────────────────────
+pyautogui>=0.9.54
+
+# ── Dev / lint ────────────────────────────────────────────────────────────────
+# ruff>=0.4.0
