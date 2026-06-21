@@ -79,6 +79,11 @@ class VoiceListener(threading.Thread):
         self._on_transcript = on_transcript
         self._status = status_callback or (lambda _: None)
         self._stop_event = threading.Event()
+        self._force_trigger = False
+
+    def trigger_voice(self) -> None:
+        """Force the listener to trigger voice capture immediately."""
+        self._force_trigger = True
 
     # ── Public control ────────────────────────────────────────────────────────
 
@@ -164,7 +169,7 @@ class VoiceListener(threading.Thread):
             logger.error("[voice] Failed to open microphone: %s", exc)
             return
 
-        self._status(f"🎤 Listening for '{_WAKE_WORD.replace('_', ' ').title()}'…")
+        self._status(f"Listening for '{_WAKE_WORD.replace('_', ' ').title()}'…")
         logger.info("[voice] Listening for wake word '%s'…", _WAKE_WORD)
 
         try:
@@ -182,17 +187,30 @@ class VoiceListener(threading.Thread):
                 predictions = oww.predict(chunk_i16)
 
                 # Check if any configured wake word exceeded threshold
-                triggered = any(
-                    score >= _OWW_THRESHOLD
-                    for score in predictions.get(_WAKE_WORD, {}).values()
-                    if isinstance(score, float)
-                ) if isinstance(predictions.get(_WAKE_WORD), dict) else (
-                    predictions.get(_WAKE_WORD, 0.0) >= _OWW_THRESHOLD
+                triggered = self._force_trigger or (
+                    any(
+                        score >= _OWW_THRESHOLD
+                        for score in predictions.get(_WAKE_WORD, {}).values()
+                        if isinstance(score, float)
+                    ) if isinstance(predictions.get(_WAKE_WORD), dict) else (
+                        predictions.get(_WAKE_WORD, 0.0) >= _OWW_THRESHOLD
+                    )
                 )
 
                 if triggered:
+                    self._force_trigger = False
                     logger.info("[voice] Wake word detected!")
-                    self._status("⏺ Recording… (speak your command)")
+                    try:
+                        show_balloon_notification("Jarvis", "Listening for your command...")
+                    except Exception:
+                        pass
+                    try:
+                        from utils.tts import stop_speech
+                        stop_speech()
+                    except Exception as e:
+                        logger.debug("[voice] Error interrupting speech: %s", e)
+
+                    self._status("Recording… (speak your command)")
 
                     # Drain the queue so we start fresh recording
                     while not audio_q.empty():
@@ -206,18 +224,18 @@ class VoiceListener(threading.Thread):
                     oww.reset()  # reset OWW state after trigger
 
                     if audio_data is not None and len(audio_data) > 0:
-                        self._status("🔄 Transcribing…")
+                        self._status("Transcribing…")
                         transcript = self._transcribe(whisper, audio_data)
                         if transcript:
                             logger.info("[voice] Transcript: %r", transcript)
-                            self._status(f'💬 Heard: "{transcript}"')
+                            self._status(f'Heard: "{transcript}"')
                             try:
                                 self._on_transcript(transcript)
                             except Exception as exc:
                                 logger.error("[voice] Callback error: %s", exc)
 
                     self._status(
-                        f"🎤 Listening for '{_WAKE_WORD.replace('_', ' ').title()}'…"
+                        f"Listening for '{_WAKE_WORD.replace('_', ' ').title()}'…"
                     )
 
         finally:
@@ -276,7 +294,7 @@ class VoiceListener(threading.Thread):
                 wf.setframerate(_SAMPLE_RATE)
                 wf.writeframes(pcm_i16.tobytes())
 
-            segments, _ = whisper.transcribe(tmp_path, language="en")
+            segments, _ = whisper.transcribe(tmp_path)
             text = " ".join(seg.text for seg in segments).strip()
 
             try:
@@ -289,3 +307,28 @@ class VoiceListener(threading.Thread):
         except Exception as exc:
             logger.error("[voice] Transcription failed: %s", exc)
             return ""
+
+
+def show_balloon_notification(title: str, text: str) -> None:
+    """Display a Windows balloon system tray notification."""
+    import subprocess
+    import os
+    if os.name != "nt":
+        return
+    ps_cmd = (
+        f"[void] [System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms'); "
+        f"$notification = New-Object System.Windows.Forms.NotifyIcon; "
+        f"$notification.Icon = [System.Drawing.SystemIcons]::Information; "
+        f"$notification.BalloonTipTitle = '{title}'; "
+        f"$notification.BalloonTipText = '{text}'; "
+        f"$notification.Visible = $true; "
+        f"$notification.ShowBalloonTip(3000)"
+    )
+    try:
+        subprocess.Popen(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL
+        )
+    except Exception:
+        pass

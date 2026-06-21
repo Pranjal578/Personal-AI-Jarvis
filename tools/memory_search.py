@@ -10,12 +10,13 @@ stored in SQLite. Enables queries like:
 from __future__ import annotations
 
 from langchain_core.tools import tool
+from langchain_core.runnables import RunnableConfig
 
 from core.memory import search_history, get_history
 
 
 @tool
-def memory_search_tool(query: str) -> str:
+def memory_search_tool(query: str, config: RunnableConfig) -> str:
     """
     Search through the user's past commands and Jarvis's responses.
 
@@ -30,10 +31,12 @@ def memory_search_tool(query: str) -> str:
     Returns:
         A formatted list of matching past commands with their responses.
     """
+    email = config.get("configurable", {}).get("email")
+
     if not query or query.strip() == "":
-        rows = get_history(limit=10)
+        rows = get_history(limit=10, email=email)
     else:
-        rows = search_history(query.strip(), limit=10)
+        rows = search_history(query.strip(), limit=10, email=email)
 
     if not rows:
         return "No matching commands found in your history."

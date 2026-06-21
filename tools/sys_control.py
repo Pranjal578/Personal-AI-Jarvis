@@ -49,10 +49,10 @@ def list_files_tool(path: str = ".") -> str:
         if not entries:
             return f"Directory is empty: {target}"
 
-        lines = [f"📁 {target}\n"]
+        lines = [f"Directory {target}\n"]
         for entry in entries:
             if entry.is_dir():
-                lines.append(f"  📁 {entry.name}/")
+                lines.append(f"  {entry.name}/")
             else:
                 size = entry.stat().st_size
                 size_str = (
@@ -60,7 +60,7 @@ def list_files_tool(path: str = ".") -> str:
                     else f"{size / 1_024:.1f} KB" if size > 1_024
                     else f"{size} B"
                 )
-                lines.append(f"  📄 {entry.name}  ({size_str})")
+                lines.append(f"  {entry.name}  ({size_str})")
 
         return "\n".join(lines)
 
@@ -90,7 +90,7 @@ def open_app_tool(app_name: str) -> str:
     # Safety check
     if name_lower in _SENSITIVE_APPS:
         return (
-            f"⚠️ '{app_name}' is in the sensitive apps list. "
+            f"'{app_name}' is in the sensitive apps list. "
             "Please run it manually for safety."
         )
 
@@ -126,9 +126,9 @@ def open_app_tool(app_name: str) -> str:
             subprocess.Popen([app_name])
 
         logger.info("[sys_control] Launched: %s", app_name)
-        return f"✅ Launched **{app_name}** successfully."
+        return f"Launched **{app_name}** successfully."
 
     except FileNotFoundError:
-        return f"❌ App not found: '{app_name}'. Make sure it's installed and in your PATH."
+        return f"App not found: '{app_name}'. Make sure it's installed and in your PATH."
     except Exception as exc:
-        return f"❌ Failed to launch '{app_name}': {exc}"
+        return f"Failed to launch '{app_name}': {exc}"

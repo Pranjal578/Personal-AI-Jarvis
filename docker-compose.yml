@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  jarvis-companion:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jarvis_companion
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      # Persist SQLite databases and app settings (like orb coordinates)
+      - ./data:/app/data
+      # Share environment configuration
+      - ./.env:/app/.env
+      
+      # ── OPTIONAL: WSLg GUI Forwarding (for running the orb inside Docker on Win 11) ──
+      # - /tmp/.X11-unix:/tmp/.X11-unix
+      # - /mnt/wslg:/mnt/wslg
+      
+      # ── OPTIONAL: WSL Audio Sharing ──────────────────────────────────────────────────
+      # - /run/user/1000/pulse:/run/user/1000/pulse
+      
+    environment:
+      # Set display for X11/WSLg forwarding
+      - DISPLAY=${DISPLAY:-:0}
+      - WAYLAND_DISPLAY=${WAYLAND_DISPLAY}
+      - PULSE_SERVER=unix:/run/user/1000/pulse/native
+      
+    # Note: Running the backend in Docker (Hybrid Approach) is highly recommended.
+    # If using Hybrid, run the backend using this docker-compose file, and start
+    # the floating orb natively on your desktop by running: python ui/orb.py

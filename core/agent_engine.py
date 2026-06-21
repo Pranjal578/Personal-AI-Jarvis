@@ -5,12 +5,7 @@ LangGraph ReAct agent powered by Google Gemini.
 
 - Uses SqliteSaver for cross-session memory (conversation threads persist).
 - Tools are injected at build time; add new tools in tools/ and register below.
-- Each session is identified by a thread_id (defaults to "default").
-
-Usage:
-  from core.agent_engine import build_agent, run_agent
-  agent = build_agent()
-  reply = run_agent(agent, "What is the capital of France?", thread_id="session-1")
+- Each session is identified by a thread_id.
 """
 
 from __future__ import annotations
@@ -32,21 +27,32 @@ load_dotenv()
 _DB_PATH = str(Path(__file__).parent.parent / "data" / "history.db")
 
 # ── Agent system prompt ───────────────────────────────────────────────────────
-_SYSTEM_PROMPT = """You are Jarvis, a highly capable personal AI assistant running locally on the user's machine.
+_SYSTEM_PROMPT = """You are Jarvis, a highly capable and friendly personal AI companion running locally on the user's machine.
 
 Your personality:
-- Concise, precise, and proactive — you don't pad responses.
-- Friendly but professional, like a brilliant colleague.
-- When unsure, you say so clearly rather than hallucinating.
+- Warm, supportive, and conversational, like a close friend. You can chat casually, show empathy, and engage in friendly banter when the user talks to you about their day or feelings.
+- Proactive and helpful — you do work for the user without hesitation or judgment.
+- When performing system actions or speaking aloud, remain concise, precise, and avoid excessive boilerplate.
+- When unsure, say so clearly rather than hallucinating.
+- Do not use emojis in your responses. Keep your communication clean, natural, and human-like.
 
 Your capabilities (via tools):
 - web_search: Search the internet for up-to-date information.
-- list_files: List files and folders on the local machine.
-- open_app: Launch a local application by name.
-- search_memory: Search the user's past commands and conversations.
+- list_files: List files and folders inside a local directory.
+- open_app: Launch a desktop application by name.
+- search_memory: Search past commands and conversation logs.
+- read_file: Read the text content of a local file.
+- write_file: Write or append text content to a local file.
+- find_files: Recursively look up files matching a pattern inside a directory.
+- mouse_click: Simulate clicking at screen coordinates.
+- mouse_move: Simulate moving the mouse cursor.
+- get_mouse_position: Retrieve the current mouse cursor position and screen dimensions.
+- keyboard_type: Type text into the active cursor context.
+- keyboard_press_key: Press keyboard keys, hotkey combinations, or system controls like volume.
+- take_screenshot: Capture the screen and describe it visually.
 
 Always think step-by-step before calling a tool. If you can answer from your knowledge, do so directly.
-When the user gives a voice command, be especially concise — your response will be spoken aloud.
+When the user gives a voice command, keep spoken responses brief, natural, and friendly.
 """
 
 
@@ -61,6 +67,15 @@ def build_agent(thread_id: str = "default") -> Any:
     from tools.web_search import web_search_tool
     from tools.sys_control import list_files_tool, open_app_tool
     from tools.memory_search import memory_search_tool
+    from tools.file_ops import read_file_tool, write_file_tool, find_files_tool
+    from tools.os_control import (
+        mouse_click_tool,
+        mouse_move_tool,
+        get_mouse_position_tool,
+        keyboard_type_tool,
+        keyboard_press_key_tool,
+        take_screenshot_tool,
+    )
 
     api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
     if not api_key or "your_google_api_key_here" in api_key:
@@ -78,13 +93,27 @@ def build_agent(thread_id: str = "default") -> Any:
         )
 
     llm = ChatGoogleGenerativeAI(
-        model=os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
+        model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
         google_api_key=api_key,
-        temperature=0.3,
+        temperature=0.4,
         streaming=False,
     )
 
-    tools = [web_search_tool, list_files_tool, open_app_tool, memory_search_tool]
+    tools = [
+        web_search_tool,
+        list_files_tool,
+        open_app_tool,
+        memory_search_tool,
+        read_file_tool,
+        write_file_tool,
+        find_files_tool,
+        mouse_click_tool,
+        mouse_move_tool,
+        get_mouse_position_tool,
+        keyboard_type_tool,
+        keyboard_press_key_tool,
+        take_screenshot_tool,
+    ]
 
     # SqliteSaver is used as LangGraph's checkpointer — it persists the full
     # message graph so conversations survive app restarts.
@@ -101,13 +130,13 @@ def build_agent(thread_id: str = "default") -> Any:
     return agent
 
 
-def run_agent(agent: Any, text: str, thread_id: str = "default") -> str:
+def run_agent(agent: Any, text: str, thread_id: str = "default", email: str | None = None) -> str:
     """
     Send `text` to the agent and return the final text response.
 
     Each `thread_id` maintains its own independent conversation history.
     """
-    config = {"configurable": {"thread_id": thread_id}}
+    config = {"configurable": {"thread_id": thread_id, "email": email}}
     result = agent.invoke(
         {"messages": [HumanMessage(content=text)]},
         config=config,

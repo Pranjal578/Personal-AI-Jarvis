@@ -35,12 +35,23 @@ logger = logging.getLogger("nova")
 
 _AGENT_NAME = os.getenv("AGENT_NAME", "Nova")
 
+# Global reference to voice listener to allow manual triggering
+voice_listener = None
+
 
 def init() -> None:
+    global voice_listener
+
     # ── Step 1: Database init ─────────────────────────────────────────────────
-    from core.memory import init_db
+    from core.memory import init_db, cleanup_old_sessions
     init_db()
     logger.info("✅ SQLite database initialised")
+    try:
+        deleted_count = cleanup_old_sessions()
+        if deleted_count > 0:
+            logger.info("🧹 Cleaned up %d old unpinned sessions (>30 days)", deleted_count)
+    except Exception as e:
+        logger.warning("⚠️ Failed to clean up old sessions: %s", e)
 
     # ── Step 2: Build the agent ───────────────────────────────────────────────
     logger.info("🔧 Building LangGraph agent (Gemini + tools)…")
@@ -63,12 +74,23 @@ def init() -> None:
     voice_listener.start()
     logger.info("🎤 Voice listener thread started (wake word: '%s')", os.getenv("WAKE_WORD", "hey_jarvis"))
 
+    # ── Step 3.5: Start desktop orb ───────────────────────────────────────────
+    try:
+        from utils.orb_manager import start_orb
+        start_orb()
+    except Exception as e:
+        logger.warning("⚠️ Failed to launch desktop orb: %s", e)
+
 
 def main() -> None:
     from nicegui import app, ui
 
     # Register the initialization task to run once Uvicorn starts
     app.on_startup(init)
+    
+    # Register shutdown task to clean up the desktop orb subprocess
+    from utils.orb_manager import stop_orb
+    app.on_shutdown(stop_orb)
 
     # ── Step 4: Launch NiceGUI ────────────────────────────────────────────────
     from ui.app import setup_ui
@@ -78,18 +100,17 @@ def main() -> None:
 
     ui.run(
         title=f"{_AGENT_NAME} — Personal AI Agent",
-        host="127.0.0.1",
-        port=8080,
+        native=False,
         dark=True,
         reload=False,
-        show=True,
-        favicon="🤖",
+        favicon="⚡",
+        storage_secret=os.getenv("STORAGE_SECRET", "jarvis_secure_secret_key_12345"),
     )
 
 
 def set_voice_voice_status_safe(text: str) -> None:
     """
-    Bridge from the voice thread to the NiceGUI UI.
+    Bridge from the voice thread to the NiceGUI UI and Desktop Orb.
     NiceGUI requires status updates to happen via the event loop.
     """
     try:
@@ -97,6 +118,20 @@ def set_voice_voice_status_safe(text: str) -> None:
         set_voice_status(text)
     except Exception:
         pass  # UI may not be fully initialised yet
+
+    try:
+        from utils.orb_manager import update_orb_status
+        update_orb_status(text)
+    except Exception:
+        pass
+
+
+def trigger_voice_manually() -> None:
+    """Exposes a manual voice recording trigger for the desktop orb."""
+    global voice_listener
+    if voice_listener is not None:
+        logger.info("[main] Manually triggering voice recording listener...")
+        voice_listener.trigger_voice()
 
 
 if __name__ == "__main__":
